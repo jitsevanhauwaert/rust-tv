@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Inpakken
-        run: zip -r RustTV.wgt config.xml index.html icon.png css js
+        run: zip -r RustTV.wgt config.xml index.html icon.png css js service
       - name: Klaarzetten als Release
         uses: softprops/action-gh-release@v2
         with:
