@@ -758,7 +758,10 @@
     if (instSectie === 3) return [
       { t: "Wachter " + (wachterStatus === "actief" ? "actief" : wachterStatus === "uit" ? "niet actief" : "…"), s: "Haalt Rust TV terug als de tv uit slaapstand komt of als je een andere app sluit", status: true },
       { t: "Wachter opnieuw starten", s: "Als hij niet actief is", doe: function () { startWachter(); setTimeout(checkWachter, 1500); } },
-      { t: "Laatste actie van de wachter", s: wachterLog || "Nog niets · de wachter start mee met Rust TV" }
+      { t: "Laatste actie van de wachter", s: wachterLog || "Nog niets · de wachter start mee met Rust TV" },
+      { t: "Wat de wachter van de tv ziet", s: wachterApi === "werkt"
+        ? "De tv vertelt welke app in beeld staat" + (wachterVolg ? " · volgt nu " + wachterVolg : "")
+        : wachterApi === "werkt niet" ? "De tv geeft die informatie niet" : "Nog niet gemeten" }
     ];
     return [{ t: "Rust TV", s: "Versie 1.9 · haalt updates zelf van GitHub" }];
   }
@@ -889,7 +892,7 @@
     } catch (e) {}
   }
   // Het logboek van de wachter (poort 8131, alleen op de tv zelf) voor de instellingen.
-  var wachterLog = "", wachterLogTijd = 0;
+  var wachterLog = "", wachterApi = "", wachterVolg = "", wachterStand = "", wachterLogTijd = 0;
   function haalWachterLog() {
     if (Date.now() - wachterLogTijd < 2000) return;
     wachterLogTijd = Date.now();
@@ -900,7 +903,14 @@
       x.onload = function () {
         try {
           var d = JSON.parse(x.responseText);
-          if (d && d.laatste && d.laatste !== wachterLog) { wachterLog = d.laatste; if (scherm === "inst") tekenInst(); }
+          var nu = (d.laatste || "") + "|" + (d.api || "") + "|" + (d.volg || "");
+          if (nu !== wachterStand) {
+            wachterStand = nu;
+            wachterLog = d.laatste || "";
+            wachterApi = d.api || "";
+            wachterVolg = d.volg || "";
+            if (scherm === "inst") tekenInst();
+          }
         } catch (e) {}
       };
       x.send();
