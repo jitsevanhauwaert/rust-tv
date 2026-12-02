@@ -81,6 +81,7 @@
     if (!a) return;
     if (a.poort) return toonIngang(a);
     if (!window.tizen) return melding("(voorbeeld) " + a.naam + " openen");
+    vertelWachter("open", a.id);   // de wachter laat deze app gerust en haalt Rust TV terug als hij dicht is
     try {
       tizen.application.launch(a.id, function () {}, function (e) { melding("Kan " + a.naam + " niet openen: " + e.message); });
     } catch (e) { melding("Kan " + a.naam + " niet openen: " + e.message); }
@@ -98,6 +99,7 @@
         tizen.tvwindow.setSource(bron, function () {
           tizen.tvwindow.show(function () {
             hdmiActief = true;
+            vertelWachter("stil", "hdmi");   // we tonen een ingang: niet terugspringen naar Rust TV
             klasse();
             melding(a.naam + " · druk op Terug voor Rust TV");
           }, fout(a.naam), ["0px", "0px", "1920px", "1080px"], "MAIN");
@@ -108,6 +110,8 @@
   function sluitIngang() {
     try { tizen.tvwindow.hide(function () {}, function () {}, "MAIN"); } catch (e) {}
     hdmiActief = false;
+    vertelWachter("stil", "uit");
+    vertelWachter("rust", "zichtbaar");
     klasse();
     teken();
   }
@@ -752,11 +756,11 @@
       ];
     }
     if (instSectie === 3) return [
-      { t: "Wachter " + (wachterStatus === "actief" ? "actief" : wachterStatus === "uit" ? "niet actief" : "…"), s: "Opent Rust TV vanzelf als de tv aangaat", status: true },
+      { t: "Wachter " + (wachterStatus === "actief" ? "actief" : wachterStatus === "uit" ? "niet actief" : "…"), s: "Haalt Rust TV terug als de tv uit slaapstand komt of als je een andere app sluit", status: true },
       { t: "Wachter opnieuw starten", s: "Als hij niet actief is", doe: function () { startWachter(); setTimeout(checkWachter, 1500); } },
-      { t: "Draaide de wachter al toen Rust TV opende?", s: wachterBijStart === "ja" ? "Ja: de wachter startte vanzelf mee" : wachterBijStart === "nee" ? "Nee: Rust TV moest de wachter zelf starten" : "Onbekend" }
+      { t: "Laatste actie van de wachter", s: wachterLog || "Nog niets · de wachter start mee met Rust TV" }
     ];
-    return [{ t: "Rust TV", s: "Versie 1.8 · haalt updates zelf van GitHub" }];
+    return [{ t: "Rust TV", s: "Versie 1.9 · haalt updates zelf van GitHub" }];
   }
   function tekenInst() {
     var inv = $("invoer");
@@ -787,7 +791,7 @@
     if (k === 38) { if (instKolom === 0) instSectie = Math.max(0, instSectie - 1); else instI = Math.max(0, instI - 1); }
     if (k === 40) { if (instKolom === 0) instSectie = Math.min(SECTIES.length - 1, instSectie + 1); else instI = Math.min(instItems().length - 1, instI + 1); }
     if (instKolom === 0) instI = 0;
-    if (instSectie === 3) checkWachter();
+    if (instSectie === 3) { checkWachter(); haalWachterLog(); }
     teken();
   }
   function instOk() {
@@ -874,6 +878,34 @@
 
   // ---------- wachter ----------
   var WACHTER = "RustTVjvh1.Wachter";
+  // Zeg tegen de wachter wat er gebeurt: "open" = we openen die app,
+  // "stil" = we tonen een HDMI-ingang, "rust" = Rust TV staat weer op het scherm.
+  function vertelWachter(sleutel, waarde) {
+    if (!window.tizen || !tizen.application || !tizen.ApplicationControlData) return;
+    try {
+      tizen.application.launchAppControl(
+        new tizen.ApplicationControl("http://tizen.org/appcontrol/operation/service", null, null, null,
+          [new tizen.ApplicationControlData(sleutel, [waarde])]), WACHTER, function () {}, function () {});
+    } catch (e) {}
+  }
+  // Het logboek van de wachter (poort 8131, alleen op de tv zelf) voor de instellingen.
+  var wachterLog = "", wachterLogTijd = 0;
+  function haalWachterLog() {
+    if (Date.now() - wachterLogTijd < 2000) return;
+    wachterLogTijd = Date.now();
+    try {
+      var x = new XMLHttpRequest();
+      x.open("GET", "http://127.0.0.1:8131/", true);
+      x.timeout = 1500;
+      x.onload = function () {
+        try {
+          var d = JSON.parse(x.responseText);
+          if (d && d.laatste && d.laatste !== wachterLog) { wachterLog = d.laatste; if (scherm === "inst") tekenInst(); }
+        } catch (e) {}
+      };
+      x.send();
+    } catch (e) {}
+  }
   function startWachter() {
     if (!window.tizen || !tizen.application || !tizen.ApplicationControl) return;
     try {
@@ -907,7 +939,7 @@
         var aan = l.some(function (c) { return c.appId === WACHTER; });
         wachterStatus = aan ? "actief" : "uit";
         if (!aan) startWachter();
-        if (scherm === "inst") tekenInst();
+        if (scherm === "inst") { if (instSectie === 3) haalWachterLog(); tekenInst(); }
       }, function () {});
     } catch (e) {}
   }
@@ -953,14 +985,8 @@
   }
 
   // ---------- start ----------
-  // Eerst kijken of de wachter al draaide vóór Rust TV opende (zegt of mee-opstarten met de tv werkt)
-  var wachterBijStart = "onbekend";
-  try {
-    tizen.application.getAppsContext(function (l) {
-      wachterBijStart = l.some(function (c) { return c.appId === WACHTER; }) ? "ja" : "nee";
-      startWachter();
-    }, function () { startWachter(); });
-  } catch (e) { startWachter(); }
+  // De wachter start mee met Rust TV. Hij draait door als Rust TV even weg is.
+  try { startWachter(); } catch (e) {}
   setTimeout(checkWachter, 3000);
   zichtbaarGeworden();
   setInterval(checkWachter, 60000);      // elke minuut: draait de wachter nog? anders opnieuw starten
