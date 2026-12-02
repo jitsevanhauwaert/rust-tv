@@ -758,7 +758,7 @@
     if (instSectie === 3) return [
       { t: "Wachter " + (wachterStatus === "actief" ? "actief" : wachterStatus === "uit" ? "niet actief" : "…"), s: "Haalt Rust TV terug als de tv uit slaapstand komt of als je een andere app sluit", status: true },
       { t: "Wachter opnieuw starten", s: "Als hij niet actief is", doe: function () { startWachter(); setTimeout(checkWachter, 1500); } },
-      { t: "Laatste actie van de wachter", s: wachterLog || "Nog niets · de wachter start mee met Rust TV" },
+      { t: "Laatste acties van de wachter", s: wachterActies || wachterLog || "Nog niets · de wachter start mee met Rust TV" },
       { t: "Wat de wachter van de tv ziet", s: wachterApi === "werkt"
         ? "De tv vertelt welke app in beeld staat" + (wachterVolg ? " · volgt nu " + wachterVolg : "")
         : wachterApi === "werkt niet" ? "De tv geeft die informatie niet" : "Nog niet gemeten" }
@@ -892,7 +892,7 @@
     } catch (e) {}
   }
   // Het logboek van de wachter (poort 8131, alleen op de tv zelf) voor de instellingen.
-  var wachterLog = "", wachterApi = "", wachterVolg = "", wachterStand = "", wachterLogTijd = 0;
+  var wachterLog = "", wachterActies = "", wachterApi = "", wachterVolg = "", wachterStand = "", wachterLogTijd = 0;
   function haalWachterLog() {
     if (Date.now() - wachterLogTijd < 2000) return;
     wachterLogTijd = Date.now();
@@ -903,12 +903,16 @@
       x.onload = function () {
         try {
           var d = JSON.parse(x.responseText);
-          var nu = (d.laatste || "") + "|" + (d.api || "") + "|" + (d.volg || "");
+          var nu = (d.laatste || "") + "|" + (d.api || "") + "|" + (d.volg || "") + "|" + ((d.regels || []).length);
           if (nu !== wachterStand) {
             wachterStand = nu;
             wachterLog = d.laatste || "";
             wachterApi = d.api || "";
             wachterVolg = d.volg || "";
+            // de laatste drie acties, zonder het uur ervoor
+            wachterActies = (d.regels || []).slice(-3).map(function (r) {
+              return String(r).replace(/^\d\d:\d\d:\d\d\s+/, "");
+            }).join(" · ");
             if (scherm === "inst") tekenInst();
           }
         } catch (e) {}
